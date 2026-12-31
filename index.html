@@ -1061,6 +1061,23 @@ html:not(.interactive) .gallery-item{cursor:default}
 @media(max-width:680px){.student-review-grid{grid-template-columns:1fr;gap:14px}.student-review-avatar{width:44px;height:44px;flex-basis:44px}.student-review-author{gap:11px}.student-review-recommend{font-size:.82rem}#gallery .gallery-item{aspect-ratio:3/4}}
 @media print{.student-review-grid{grid-template-columns:repeat(2,1fr)}.student-review-card{break-inside:avoid;box-shadow:none}#gallery .gallery-item{aspect-ratio:auto}#gallery .gallery-item img{height:auto}}
 
+
+/* Responsive review carousel; keep all testimonials readable without JavaScript. */
+.student-review-slider.is-carousel .student-review-grid{display:flex;align-items:stretch;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-inline:contain;padding:2px 1px 16px;gap:clamp(16px,2vw,27px)}
+.student-review-slider.is-carousel .student-review-grid::-webkit-scrollbar{display:none}
+.student-review-slider.is-carousel .student-review-card{flex:0 0 calc((100% - clamp(16px,2vw,27px))/2);scroll-snap-align:start;box-shadow:0 6px 14px #00234409}
+.student-review-controls{display:flex;justify-content:center;align-items:center;gap:13px;margin-top:10px}
+.student-review-nav{display:grid;place-items:center;width:44px;height:44px;border:1px solid #dbe5eb;border-radius:50%;background:white;color:var(--navy);font-size:31px;line-height:1;transition:background .2s,color .2s}
+.student-review-nav:hover{background:var(--navy);color:#fff}
+.student-review-dots{display:flex;align-items:center;gap:2px}
+.student-review-dot{width:30px;height:34px;display:grid;place-items:center;border-radius:16px}
+.student-review-dot::before{content:"";width:9px;height:9px;border-radius:20px;background:#bdcbd6;transition:width .2s,background .2s}
+.student-review-dot[aria-current="true"]::before{width:22px;background:var(--red)}
+.student-review-toggle{font-size:.84rem;color:var(--teal);font-weight:750;padding:9px 8px;border-radius:10px;min-height:44px}
+@media(max-width:680px){.student-review-slider.is-carousel .student-review-grid{gap:14px}.student-review-slider.is-carousel .student-review-card{flex-basis:100%}.student-review-controls{gap:7px}.student-review-dot{width:25px}}
+@media(prefers-reduced-motion:reduce){.student-review-dot::before{transition:none}}
+@media print{.student-review-slider.is-carousel .student-review-grid{display:grid;overflow:visible;grid-template-columns:repeat(2,1fr)}.student-review-controls{display:none!important}}
+
 </style>
 
   <meta http-equiv="Content-Security-Policy" content="form-action 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'">
@@ -1672,7 +1689,8 @@ html:not(.interactive) .gallery-item{cursor:default}
         <h2 id="student-reviews-title">What Our Students Say</h2>
         <p>Real recommendations from students who shared their experiences with AGAPE Education Africa.</p>
       </div>
-      <div class="student-review-grid">
+      <div class="student-review-slider" role="region" aria-roledescription="carousel" aria-label="Student reviews">
+      <div class="student-review-grid" id="student-review-track" tabindex="0" aria-label="Swipe or use the arrow keys to browse student reviews">
       <article class="student-review-card">
         <div class="student-review-author"><span class="student-review-avatar" aria-hidden="true">CN</span><div><h3>Charleen Nzindira</h3><span>Facebook recommendation · 21 Mar</span></div></div>
         <div class="student-review-recommend"><span aria-hidden="true">✓</span> Recommends AGAPE Education Africa</div>
@@ -1693,6 +1711,13 @@ html:not(.interactive) .gallery-item{cursor:default}
         <div class="student-review-recommend"><span aria-hidden="true">✓</span> Recommends AGAPE Education Africa</div>
         <blockquote><p>They are professional and they help your process to be smooth.10/10</p></blockquote>
       </article>
+      </div>
+      <div class="student-review-controls" hidden>
+        <button class="student-review-nav" type="button" data-review-prev aria-label="Previous reviews">‹</button>
+        <div class="student-review-dots" aria-label="Choose review page"></div>
+        <button class="student-review-nav" type="button" data-review-next aria-label="Next reviews">›</button>
+        <button class="student-review-toggle" type="button" data-review-toggle aria-label="Pause automatic review rotation">Pause</button>
+      </div>
       </div>
     </div>
   </section>
@@ -2323,5 +2348,60 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 </template>
+
+<script>
+(() => {
+  const slider=document.querySelector('.student-review-slider');
+  if(!slider)return;
+  const track=slider.querySelector('.student-review-grid'), cards=[...track.children],
+    controls=slider.querySelector('.student-review-controls'), dots=slider.querySelector('.student-review-dots'),
+    pause=slider.querySelector('[data-review-toggle]'), prev=slider.querySelector('[data-review-prev]'),
+    next=slider.querySelector('[data-review-next]'), reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let playing=!reduced.matches, visible=false, hovering=false, touching=false, timer, pages=[], current=0;
+  slider.classList.add('is-carousel'); controls.hidden=false;
+  const updatePause=()=>{pause.textContent=playing?'Pause':'Play';pause.setAttribute('aria-label',playing?'Pause automatic review rotation':'Play automatic review rotation')};
+  function sync(){
+    current=pages.reduce((best,x,i)=>Math.abs(x-track.scrollLeft)<Math.abs(pages[best]-track.scrollLeft)?i:best,0);
+    [...dots.children].forEach((dot,i)=>dot.setAttribute('aria-current',i===current?'true':'false'));
+  }
+  function go(i,animate=true){
+    if(!pages.length)return;
+    current=(i+pages.length)%pages.length;
+    track.scrollTo({left:pages[current],behavior:animate&&!reduced.matches?'smooth':'instant'});
+    [...dots.children].forEach((dot,k)=>dot.setAttribute('aria-current',k===current?'true':'false'));
+    restart();
+  }
+  function build(){
+    const per=matchMedia('(max-width:680px)').matches?1:2;
+    const first=cards[0].getBoundingClientRect().left, max=track.scrollWidth-track.clientWidth;
+    pages=cards.filter((_,i)=>i%per===0).map(card=>Math.min(max,Math.max(0,Math.round(card.getBoundingClientRect().left-first))));
+    dots.replaceChildren(...pages.map((_,i)=>{
+      const b=document.createElement('button');b.type='button';b.className='student-review-dot';b.setAttribute('aria-label','Show review page '+(i+1)+' of '+pages.length);
+      b.addEventListener('click',()=>go(i));return b;
+    }));
+    sync();
+  }
+  function restart(){
+    clearTimeout(timer);
+    if(playing&&visible&&!hovering&&!touching&&!slider.contains(document.activeElement)&&!slider.querySelector('details[open]')&&!document.hidden){
+      timer=setTimeout(()=>go(current+1),7500);
+    }
+  }
+  prev.addEventListener('click',()=>go(current-1));next.addEventListener('click',()=>go(current+1));
+  pause.addEventListener('click',()=>{playing=!playing;updatePause();restart()});
+  track.addEventListener('keydown',e=>{if(e.target!==track)return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(current+(e.key==='ArrowLeft'?-1:1))}});
+  track.addEventListener('scroll',()=>{sync();restart()},{passive:true});
+  slider.addEventListener('mouseenter',()=>{hovering=true;restart()});slider.addEventListener('mouseleave',()=>{hovering=false;restart()});
+  track.addEventListener('touchstart',()=>{touching=true;restart()},{passive:true});
+  track.addEventListener('touchend',()=>{touching=false;restart()},{passive:true});track.addEventListener('touchcancel',()=>{touching=false;restart()},{passive:true});
+  slider.addEventListener('focusin',restart);slider.addEventListener('focusout',()=>setTimeout(restart,0));
+  slider.addEventListener('toggle',restart,true);document.addEventListener('visibilitychange',restart);
+  reduced.addEventListener('change',()=>{if(reduced.matches)playing=false;updatePause();restart()});
+  new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;restart()},{threshold:0.35}).observe(track);
+  new ResizeObserver(()=>{build();restart()}).observe(track);
+  updatePause();build();restart();
+})();
+</script>
+
 </body>
 </html>
